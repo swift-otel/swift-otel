@@ -37,9 +37,9 @@ extension Opentelemetry_Proto_Logs_V1_LogRecord {
         //       see: https://opentelemetry.io/docs/specs/otel/logs/sdk/#logrecord-limits
         droppedAttributesCount = 0
 
-        // TODO: This should be set to the trace flag in the W3C trace context.
-        //       see: https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-traceflags
-        flags = 0
+        // The low 8 bits carry the W3C trace flags of the span the log record is correlated with.
+        //   see: https://opentelemetry.io/docs/specs/otel/logs/data-model/#field-traceflags
+        flags = UInt32(logRecord.spanContext?.traceFlags.rawValue ?? 0)
 
         if let spanContext = logRecord.spanContext {
             traceID = spanContext.traceID.data

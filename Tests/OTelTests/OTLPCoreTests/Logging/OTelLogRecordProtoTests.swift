@@ -12,6 +12,7 @@
 //===----------------------------------------------------------------------===//
 
 @testable import OTel
+import W3CTraceContext
 import XCTest
 
 final class OTelLogRecordProtoTests: XCTestCase {
@@ -32,5 +33,16 @@ final class OTelLogRecordProtoTests: XCTestCase {
             resourceLogs.scopeLogs.map { $0.logRecords.map(\.body.stringValue) },
             [["1", "3"], ["2"]]
         )
+    }
+
+    func test_initProtoLogRecord_setsFlagsFromSpanContextTraceFlags() {
+        let sampled = Opentelemetry_Proto_Logs_V1_LogRecord(.stub(spanContext: .localStub(traceFlags: .sampled)))
+        XCTAssertEqual(sampled.flags, 1)
+
+        let notSampled = Opentelemetry_Proto_Logs_V1_LogRecord(.stub(spanContext: .localStub(traceFlags: [])))
+        XCTAssertEqual(notSampled.flags, 0)
+
+        let withoutSpanContext = Opentelemetry_Proto_Logs_V1_LogRecord(.stub(spanContext: nil))
+        XCTAssertEqual(withoutSpanContext.flags, 0)
     }
 }
