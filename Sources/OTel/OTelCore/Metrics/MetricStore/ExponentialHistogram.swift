@@ -22,6 +22,8 @@ import Glibc
 import Musl
 #elseif canImport(Android)
 import Android
+#elseif os(Windows)
+import ucrt
 #endif
 
 /// An exponential histogram to record timings.
@@ -32,6 +34,11 @@ typealias ValueExponentialHistogram = ExponentialHistogram<Double>
 let expoMaxScale: Int32 = 20
 let expoMinScale: Int32 = -10
 let expoDefaultMaxSize: Int = 160
+
+#if os(Windows)
+// The UCRT declares M_LOG2E only under _USE_MATH_DEFINES, which its Clang module is not built with.
+private let M_LOG2E = 1.44269504088896340736
+#endif
 
 /// Pre-computed scale factors: `scaleFactors[s] = log2(e) * 2^s`.
 private let scaleFactors: [Double] = (0 ... 20).map {
