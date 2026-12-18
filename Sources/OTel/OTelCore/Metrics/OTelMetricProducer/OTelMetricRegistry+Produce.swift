@@ -33,17 +33,25 @@ extension OTelMetricRegistry: OTelMetricProducer {
     /// each identified by its set of attributes. Emitting a separate `Metric` per stream produces
     /// multiple `Metric` identities for one name, which the specification calls a "semantic error".
     /// See https://opentelemetry.io/docs/specs/otel/metrics/data-model/#opentelemetry-protocol-data-model-producer-recommendations
+    ///
+    /// With delta temporality, instruments that recorded nothing since the previous collection are
+    /// omitted. The specification doesn't require this, but the Java and Go SDKs do the same, and
+    /// exporting them would cost a zero-valued point per attribute set ever recorded on every
+    /// collection, so any attribute churn would grow the export volume without bound.
+    /// See https://opentelemetry.io/docs/specs/otel/metrics/supplementary-guidelines/#aggregation-temporality
     private func appendGrouped(
         _ instrumentsByIdentifier: [InstrumentIdentifier: [Set<Attribute>: some OTelMetricInstrument]],
         to buffer: inout [OTelMetricPoint]
     ) {
         for instruments in instrumentsByIdentifier.values {
-            var iterator = instruments.values.makeIterator()
+            let measurements = instruments.values
+                .map { $0.measure() }
+                .filter { !$0.data.data.isEmptyDelta }
             // The first measurement seeds the metric point's identifying fields and data kind; the
             // rest only contribute their data points, which all match that kind by construction.
-            guard var point = iterator.next()?.measure() else { continue }
-            while let next = iterator.next() {
-                point.data.data.appendDataPoints(from: next.measure().data.data)
+            guard var point = measurements.first else { continue }
+            for next in measurements.dropFirst() {
+                point.data.data.appendDataPoints(from: next.data.data)
             }
             buffer.append(point)
         }
@@ -79,4 +87,18 @@ extension OTelMetricPoint.OTelMetricData.Data {
 
     private static let kindMismatch =
         "Instruments sharing an identifier must produce the same metric kind."
+
+    /// Whether this is delta data with nothing recorded in the interval (zero sums count as empty).
+    fileprivate var isEmptyDelta: Bool {
+        switch self {
+        case .sum(let sum) where sum.aggregationTemporality == .delta:
+            sum.points.allSatisfy { $0.value == .int64(0) || $0.value == .double(0) }
+        case .histogram(let histogram) where histogram.aggregationTemporality == .delta:
+            histogram.points.allSatisfy { $0.count == 0 }
+        case .exponentialHistogram(let histogram) where histogram.aggregationTemporality == .delta:
+            histogram.points.allSatisfy { $0.count == 0 }
+        case .gauge, .sum, .histogram, .exponentialHistogram:
+            false
+        }
+    }
 }
