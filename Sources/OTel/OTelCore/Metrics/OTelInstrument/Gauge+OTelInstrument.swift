@@ -17,14 +17,14 @@ extension Gauge: OTelMetricInstrument {
     ///
     /// Since our simplifed Swift Metrics backend datamodel only stores the current bucket counts, the only sensible
     /// mapping to an OTel data point we can provide uses cumulative aggregation temporality.
-    func measure() -> OTelMetricPoint {
+    func measure() -> OTelMetricPoint? {
         measure(instant: DefaultTracerClock.now)
     }
 
     /// Return the current state as an OTel metric data point.
     ///
     /// This simplified gauge type maps pretty cleanly to an OTel synchronous gauge.
-    func measure(instant: some TracerInstant) -> OTelMetricPoint {
+    func measure(instant: some TracerInstant) -> OTelMetricPoint? {
         let value = Double(bitPattern: atomic.load(ordering: .relaxed))
         return OTelMetricPoint(
             name: name,

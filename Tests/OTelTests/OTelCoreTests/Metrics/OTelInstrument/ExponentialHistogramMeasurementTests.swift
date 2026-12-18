@@ -22,7 +22,7 @@ final class ExponentialHistogramMeasurementTests: XCTestCase {
         h.record(2.0)
         h.record(4.0)
 
-        let point = h.measure(instant: DefaultTracerClock.now)
+        let point = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now))
         let histogram = try XCTUnwrap(point.data.asExponentialHistogram)
         let dp = try XCTUnwrap(histogram.points.first)
         XCTAssertEqual(dp.count, 3)
@@ -34,7 +34,7 @@ final class ExponentialHistogramMeasurementTests: XCTestCase {
         XCTAssertEqual(dp.positive.bucketCounts, [1, 1, 1])
         XCTAssertEqual(dp.zeroCount, 0)
 
-        let dp2 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
+        let dp2 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
         XCTAssertEqual(dp2.count, 3)
     }
 
@@ -44,15 +44,18 @@ final class ExponentialHistogramMeasurementTests: XCTestCase {
         h.record(2.0)
         h.record(4.0)
 
-        let dp1 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
+        let dp1 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
         XCTAssertEqual(dp1.count, 3)
         XCTAssertEqual(dp1.sum, 7.0)
 
-        let dp2 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
-        XCTAssertEqual(dp2.count, 0)
-        XCTAssertNil(dp2.sum)
-        XCTAssertNil(dp2.min)
-        XCTAssertNil(dp2.max)
+        XCTAssertNil(h.measure(instant: DefaultTracerClock.now))
+
+        h.record(8.0)
+        let dp2 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
+        XCTAssertEqual(dp2.count, 1)
+        XCTAssertEqual(dp2.sum, 8.0)
+        XCTAssertEqual(dp2.min, 8.0)
+        XCTAssertEqual(dp2.max, 8.0)
     }
 
     func test_measure_zeroValues() throws {
@@ -61,7 +64,7 @@ final class ExponentialHistogramMeasurementTests: XCTestCase {
         h.record(0.0)
         h.record(1.0)
 
-        let dp = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
+        let dp = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
         XCTAssertEqual(dp.count, 3)
         XCTAssertEqual(dp.zeroCount, 2)
         XCTAssertEqual(dp.positive.bucketCounts.reduce(0, +), 1)
@@ -73,21 +76,21 @@ final class ExponentialHistogramMeasurementTests: XCTestCase {
         h.record(2.0)
         h.record(4.0)
 
-        let dp1 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
+        let dp1 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
         XCTAssertEqual(dp1.scale, 0)
 
         h.record(1.0)
-        let dp2 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
+        let dp2 = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
         XCTAssertEqual(dp2.scale, 20)
     }
 
-    func test_measure_nameAndMetadata() {
+    func test_measure_nameAndMetadata() throws {
         let h = ExponentialHistogram<Double>(
             name: "request_duration",
             unit: "s",
             description: "Request duration"
         )
-        let point = h.measure()
+        let point = try XCTUnwrap(h.measure())
         XCTAssertEqual(point.name, "request_duration")
         XCTAssertEqual(point.unit, "s")
         XCTAssertEqual(point.description, "Request duration")
@@ -98,7 +101,7 @@ final class ExponentialHistogramMeasurementTests: XCTestCase {
         h.record(.milliseconds(500))
         h.record(.seconds(2))
 
-        let dp = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now).data.asExponentialHistogram?.points.first)
+        let dp = try XCTUnwrap(h.measure(instant: DefaultTracerClock.now)?.data.asExponentialHistogram?.points.first)
         XCTAssertEqual(dp.count, 2)
         XCTAssertEqual(dp.sum, 2.5)
         XCTAssertEqual(dp.min, 0.5)

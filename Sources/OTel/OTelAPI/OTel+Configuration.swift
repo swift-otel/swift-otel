@@ -384,7 +384,7 @@ extension OTel.Configuration {
         /// Preference for aggregation temporality of exported metrics.
         ///
         /// - `cumulative`: Each export sends the running total since process start.
-        /// - `delta`: Each export sends only the change (if any) since the last export.
+        /// - `delta`: Each export sends only the change since the last export. Streams with no change are omitted.
         ///
         /// - Environment variable(s): `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE`.
         /// - Default value: `.cumulative`.
@@ -661,7 +661,8 @@ extension OTel.Configuration.MetricsConfiguration {
         /// Cumulative temporality — each export sends the running total since process start.
         public static let cumulative: Self = .init(backing: .cumulative)
 
-        /// Delta temporality — each export sends only the change (if any) since the last export.
+        /// Delta temporality — each export sends only the change since the last export.
+        /// Streams with no change are omitted.
         public static let delta: Self = .init(backing: .delta)
     }
 }

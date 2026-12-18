@@ -14,7 +14,7 @@ import Tracing
 
 extension FloatingPointCounter: OTelMetricInstrument {
     /// Return the current state as an OTel metric data point.
-    func measure() -> OTelMetricPoint {
+    func measure() -> OTelMetricPoint? {
         measure(instant: DefaultTracerClock.now)
     }
 
@@ -22,14 +22,20 @@ extension FloatingPointCounter: OTelMetricInstrument {
     ///
     /// For cumulative temporality, reports the running total.
     /// For delta temporality, atomically reads and resets the counter,
-    /// advancing the start time for the next interval.
-    func measure(instant: some TracerInstant) -> OTelMetricPoint {
+    /// advancing the start time for the next interval, and returns `nil`
+    /// if nothing was recorded since the previous measurement.
+    func measure(instant: some TracerInstant) -> OTelMetricPoint? {
         let value: Double
         let startTime: UInt64
         switch temporality.temporality {
         case .delta:
-            value = Double(bitPattern: atomic.exchange(Double.zero.bitPattern, ordering: .relaxed))
+            let recorded = atomic.exchange(Double.zero.bitPattern, ordering: .relaxed)
             startTime = startTimeNanoseconds.exchange(instant.nanosecondsSinceEpoch, ordering: .relaxed)
+            // Nonzero if anything was recorded, including a zero increment, which leaves negative zero.
+            guard recorded != Double.zero.bitPattern else { return nil }
+            let measured = Double(bitPattern: recorded)
+            // Report a zero increment's negative zero as plain zero.
+            value = measured == 0 ? 0 : measured
         case .cumulative:
             value = Double(bitPattern: atomic.load(ordering: .relaxed))
             startTime = startTimeNanoseconds.load(ordering: .relaxed)
