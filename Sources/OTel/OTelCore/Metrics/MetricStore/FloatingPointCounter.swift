@@ -63,6 +63,15 @@ final class FloatingPointCounter: Sendable {
 
     func increment(by amount: Double) {
         precondition(amount >= 0)
+        guard amount > 0 else {
+            // With delta temporality a zero increment still has to be reported, but would leave a zero
+            // value indistinguishable from no increment, so mark it as negative zero, which a delta never
+            // otherwise holds. A separate flag would cost a heap allocation per counter.
+            if temporality == .delta {
+                _ = atomic.compareExchange(expected: Double.zero.bitPattern, desired: (-Double.zero).bitPattern, ordering: .relaxed)
+            }
+            return
+        }
         // We busy loop here until we can update the atomic successfully.
         // Using relaxed ordering here is sufficient, since the as-if rules guarantess that
         // the following operations are executed in the order presented here. Every statement

@@ -14,11 +14,11 @@
 import Tracing
 
 extension ExponentialHistogram: OTelMetricInstrument {
-    func measure() -> OTelMetricPoint {
+    func measure() -> OTelMetricPoint? {
         measure(instant: DefaultTracerClock.now)
     }
 
-    func measure(instant: some TracerInstant) -> OTelMetricPoint {
+    func measure(instant: some TracerInstant) -> OTelMetricPoint? {
         let state: State = box.withLockedValue { state in
             switch temporality.temporality {
             case .delta:
@@ -33,6 +33,7 @@ extension ExponentialHistogram: OTelMetricInstrument {
 
         let count = state.positive.totalCount + state.negative.totalCount + state.zeroCount
         let hasRecordedValues = count > 0
+        if temporality == .delta, !hasRecordedValues { return nil }
 
         return OTelMetricPoint(
             name: name,

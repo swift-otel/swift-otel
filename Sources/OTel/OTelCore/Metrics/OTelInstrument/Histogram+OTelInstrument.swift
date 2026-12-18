@@ -14,7 +14,7 @@ import Tracing
 
 extension Histogram: OTelMetricInstrument {
     /// Return the current state as an OTel metric data point.
-    func measure() -> OTelMetricPoint {
+    func measure() -> OTelMetricPoint? {
         measure(instant: DefaultTracerClock.now)
     }
 
@@ -22,8 +22,9 @@ extension Histogram: OTelMetricInstrument {
     ///
     /// For cumulative temporality, reports the all-time state.
     /// For delta temporality, snapshots the state, resets it, and
-    /// advances the start time for the next interval.
-    func measure(instant: some TracerInstant) -> OTelMetricPoint {
+    /// advances the start time for the next interval, returning `nil`
+    /// if nothing was recorded since the previous measurement.
+    func measure(instant: some TracerInstant) -> OTelMetricPoint? {
         let state: State = box.withLockedValue { state in
             switch temporality.temporality {
             case .delta:
@@ -35,6 +36,7 @@ extension Histogram: OTelMetricInstrument {
                 return state
             }
         }
+        if temporality == .delta, state.count == 0 { return nil }
         var bucketCounts = [UInt64]()
         var explicitBounds = [Double]()
         explicitBounds.reserveCapacity(state.buckets.count)

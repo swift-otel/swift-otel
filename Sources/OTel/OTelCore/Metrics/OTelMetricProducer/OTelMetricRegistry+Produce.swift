@@ -33,17 +33,23 @@ extension OTelMetricRegistry: OTelMetricProducer {
     /// each identified by its set of attributes. Emitting a separate `Metric` per stream produces
     /// multiple `Metric` identities for one name, which the specification calls a "semantic error".
     /// See https://opentelemetry.io/docs/specs/otel/metrics/data-model/#opentelemetry-protocol-data-model-producer-recommendations
+    ///
+    /// With delta temporality, instruments with no measurements recorded since the previous
+    /// collection are omitted, as the specification requires.
+    /// See https://opentelemetry.io/docs/specs/otel/metrics/sdk/#metricreader
     private func appendGrouped(
         _ instrumentsByIdentifier: [InstrumentIdentifier: [Set<Attribute>: some OTelMetricInstrument]],
         to buffer: inout [OTelMetricPoint]
     ) {
         for instruments in instrumentsByIdentifier.values {
-            var iterator = instruments.values.makeIterator()
+            // Iterating to the end measures every instrument, including omitted ones: for delta
+            // temporality, measuring is what resets the instrument and starts its next interval.
+            var iterator = instruments.values.lazy.compactMap { $0.measure() }.makeIterator()
             // The first measurement seeds the metric point's identifying fields and data kind; the
             // rest only contribute their data points, which all match that kind by construction.
-            guard var point = iterator.next()?.measure() else { continue }
+            guard var point = iterator.next() else { continue }
             while let next = iterator.next() {
-                point.data.data.appendDataPoints(from: next.measure().data.data)
+                point.data.data.appendDataPoints(from: next.data.data)
             }
             buffer.append(point)
         }

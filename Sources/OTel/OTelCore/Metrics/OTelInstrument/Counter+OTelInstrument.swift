@@ -14,7 +14,7 @@ import Tracing
 
 extension Counter: OTelMetricInstrument {
     /// Return the current state as an OTel metric data point.
-    func measure() -> OTelMetricPoint {
+    func measure() -> OTelMetricPoint? {
         measure(instant: DefaultTracerClock.now)
     }
 
@@ -22,14 +22,18 @@ extension Counter: OTelMetricInstrument {
     ///
     /// For cumulative temporality, reports the running total.
     /// For delta temporality, atomically reads and resets the counter,
-    /// advancing the start time for the next interval.
-    func measure(instant: some TracerInstant) -> OTelMetricPoint {
+    /// advancing the start time for the next interval, and returns `nil`
+    /// if nothing was recorded since the previous measurement.
+    func measure(instant: some TracerInstant) -> OTelMetricPoint? {
         let value: Int64
         let startTime: UInt64
         switch temporality.temporality {
         case .delta:
-            value = atomic.exchange(0, ordering: .relaxed)
+            let recorded = atomic.exchange(0, ordering: .relaxed)
             startTime = startTimeNanoseconds.exchange(instant.nanosecondsSinceEpoch, ordering: .relaxed)
+            // Nonzero if anything was recorded, including a zero increment, which sets the sign bit.
+            guard recorded != 0 else { return nil }
+            value = recorded & .max
         case .cumulative:
             value = atomic.load(ordering: .relaxed)
             startTime = startTimeNanoseconds.load(ordering: .relaxed)

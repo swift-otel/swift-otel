@@ -13,6 +13,7 @@
 
 /// A type that can be measured to produce an OTel metric data point.
 protocol OTelMetricInstrument {
-    /// Returns an OTel metric data point for the metric's current state.
-    func measure() -> OTelMetricPoint
+    /// Returns an OTel metric data point for the metric's current state, or `nil` for delta
+    /// temporality when nothing was recorded since the previous measurement.
+    func measure() -> OTelMetricPoint?
 }

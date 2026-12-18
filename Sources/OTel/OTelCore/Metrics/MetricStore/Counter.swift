@@ -63,6 +63,15 @@ final class Counter: Sendable {
 
     func increment(by amount: Int64) {
         precondition(amount >= 0)
+        guard amount > 0 else {
+            // With delta temporality a zero increment still has to be reported, but would leave a zero
+            // value indistinguishable from no increment, so mark it with the sign bit, which a delta
+            // otherwise only reaches by overflowing. A separate flag would cost a heap allocation per counter.
+            if temporality == .delta {
+                _ = atomic.compareExchange(expected: 0, desired: .min, ordering: .relaxed)
+            }
+            return
+        }
         atomic.wrappingIncrement(by: amount, ordering: .relaxed)
     }
 

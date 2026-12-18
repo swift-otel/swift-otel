@@ -141,4 +141,39 @@ final class OTelMetricRegistryProducerTests: XCTestCase {
         }
         XCTAssertEqual(histogram.points.count, 2)
     }
+
+    func test_produce_withDeltaTemporality_omitsInstrumentsWithNothingRecorded() {
+        let registry = OTelMetricRegistry(temporality: .delta, logger: ._otelDisabled)
+        let counter = registry.makeCounter(name: "c")
+        counter.increment()
+        registry.makeFloatingPointCounter(name: "f").increment()
+        registry.makeValueHistogram(name: "v", buckets: []).record(1.0)
+        registry.makeDurationHistogram(name: "d", buckets: []).record(.seconds(1))
+        registry.makeValueExponentialHistogram(name: "ve").record(1.0)
+        registry.makeDurationExponentialHistogram(name: "de").record(.seconds(1))
+        registry.makeGauge(name: "g").set(to: 1.0)
+        XCTAssertEqual(registry.produce().count, 7)
+
+        // Nothing recorded since: only the gauge, whose value carries over, is reported.
+        XCTAssertEqual(registry.produce().map(\.name), ["g"])
+
+        counter.increment()
+        XCTAssertEqual(Set(registry.produce().map(\.name)), ["c", "g"])
+    }
+
+    func test_produce_withDeltaTemporality_omitsOnlyTheAttributeSetsWithNothingRecorded() {
+        let registry = OTelMetricRegistry(temporality: .delta, logger: ._otelDisabled)
+        registry.makeCounter(name: "c", attributes: Set([("route", "a")])).increment()
+        let routeB = registry.makeCounter(name: "c", attributes: Set([("route", "b")]))
+        routeB.increment()
+        _ = registry.produce()
+
+        routeB.increment()
+        let points = registry.produce()
+        XCTAssertEqual(points.count, 1)
+        guard case .sum(let sum) = points.first?.data.data else {
+            return XCTFail("Expected a single sum metric point, got \(points)")
+        }
+        XCTAssertEqual(sum.points.map(\.attributes), [[OTelAttribute(key: "route", value: "b")]])
+    }
 }
